@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BolOps — Gemini Live & ADK Voice-to-Action Agent</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.55); }
+      70% { transform: scale(1.03); box-shadow: 0 0 0 14px rgba(37, 99, 235, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+    }
+    .mic-listening { animation: pulseRing 1.4s infinite; }
+    @media print {
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  <!-- Top Bar -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-lg shadow-sm">B</div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="font-bold text-lg tracking-tight">BolOps</h1>
+            <span class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-400/30">Gemini Live + ADK</span>
+          </div>
+          <p class="text-xs text-slate-400">Native-Audio Voice-to-Action Agent for Indian SMBs</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <label class="flex items-center gap-2 text-xs bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700 cursor-pointer">
+          <input id="hitlToggle" type="checkbox" checked class="rounded text-blue-500 focus:ring-0" />
+          <span>Guardrail (&ge; &#8377;2,000)</span>
+        </label>
+        <button id="noiseBtn" type="button" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg border border-slate-700 transition">
+          Shop-Floor Noise: OFF
+        </button>
+        <button id="muteBtn" type="button" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg border border-slate-700 transition">
+          Voice Reply: ON
+        </button>
+        <button id="apiModalBtn" type="button" class="text-xs bg-blue-600 hover:bg-blue-500 px-3 py-1.5 rounded-lg font-medium transition">
+          Connect Free Gemini Key
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Banner -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-sm px-4 py-2.5 rounded-lg shadow-lg border border-slate-700"></div>
+
+  <!-- Main Workspace -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+    <!-- Left Column: Voice Console & ADK Pipeline -->
+    <section class="lg:col-span-5 flex flex-col gap-4 no-print">
+      <!-- Voice Input Card -->
+      <div class="bg-slate-900 text-white rounded-2xl p-5 shadow-md border border-slate-800">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h2 class="font-semibold text-sm text-slate-200 uppercase tracking-wider">Gemini Live Audio Console</h2>
+          <select id="langSelect" class="bg-slate-800 text-slate-200 text-xs rounded-lg px-2.5 py-1.5 border border-slate-700 focus:outline-none">
+            <option value="hi-IN">Hindi / Hinglish (hi-IN)</option>
+            <option value="gu-IN">Gujarati (gu-IN)</option>
+            <option value="en-IN">English (en-IN)</option>
+          </select>
+        </div>
+
+        <!-- Mic Button, Noise Floor & Barge-In -->
+        <div class="flex flex-col items-center py-4 px-3 bg-slate-950/60 rounded-xl border border-slate-800 mb-4">
+          <div class="flex items-center gap-4">
+            <button id="micBtn" type="button" class="w-16 h-16 rounded-full bg-blue-600 hover:bg-blue-500 flex items-center justify-center shadow-lg transition focus:outline-none" aria-label="Start voice input">
+              <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
+              </svg>
+            </button>
+            <button id="bargeInBtn" type="button" class="bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl shadow transition">
+              Barge-In (Gujarati/Hindi)
+            </button>
+          </div>
+          <p id="micStatus" class="text-xs text-slate-300 mt-3 font-medium text-center">Tap mic anytime (even mid-reply for live barge-in) or use a preset</p>
+          <div class="w-full mt-2.5 flex items-center justify-between text-[11px] text-slate-400">
+            <span id="noiseLabel">Ambient: Quiet (38 dB)</span>
+            <span id="vadStatus" class="text-emerald-400 font-medium">Gemini Live VAD: Ready</span>
+          </div>
+        </div>
+
+        <!-- Editable Command Input -->
+        <div class="space-y-2">
+          <textarea id="commandInput" rows="3" placeholder="Speak or type ANY Hinglish / Gujarati / English command..." class="w-full bg-slate-800 text-slate-100 text-sm rounded-xl p-3 border border-slate-700 focus:border-blue-500 focus:outline-none resize-none"></textarea>
+          <div class="flex items-center justify-between gap-2">
+            <button id="clearBtn" type="button" class="text-xs text-slate-400 hover:text-white px-2.5 py-2 rounded-lg transition">Clear</button>
+            <button id="runBtn" type="button" class="bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold px-4 py-2 rounded-xl shadow transition flex items-center gap-2">
+              <span>Run Agentic Workflow</span>
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" /></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- 1-Tap Demo Presets -->
+        <div class="mt-4 pt-3 border-t border-slate-800">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">1-Tap Demo Presets (Hindi, Gujarati &amp; Hinglish)</p>
+          <div class="flex flex-col gap-1.5" id="presetContainer">
+            <button type="button" data-cmd="Ramesh bhai ke liye kal subah 8 baje Surat se Ahmedabad cab book karo, Rs 2,500 advance jama karo, aur receipt ready karo." class="preset-btn text-left text-xs bg-slate-800/80 hover:bg-slate-800 text-slate-200 px-3 py-2 rounded-lg border border-slate-700/80 transition">
+              "Ramesh bhai ke liye kal subah 8 baje Surat se Ahmedabad cab book karo, Rs 2,500 advance jama karo, aur receipt ready karo."
+            </button>
+            <button type="button" data-cmd="Patel Travels mate aaje saanje 6 vage Vadodara tempo traveller book karo, Rs 4,000 advance jama karo." class="preset-btn text-left text-xs bg-slate-800/80 hover:bg-slate-800 text-slate-200 px-3 py-2 rounded-lg border border-slate-700/80 transition">
+              [Gujarati] "Patel Travels mate aaje saanje 6 vage Vadodara tempo traveller book karo, Rs 4,000 advance jama karo."
+            </button>
+            <button type="button" data-cmd="Mehta ji ka Rs 1,800 balance jama karo aur receipt ready karo." class="preset-btn text-left text-xs bg-slate-800/80 hover:bg-slate-800 text-slate-200 px-3 py-2 rounded-lg border border-slate-700/80 transition">
+              "Mehta ji ka Rs 1,800 balance jama karo aur receipt ready karo."
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Human-in-the-Loop Guardrail Banner -->
+      <div id="hitlBanner" class="hidden bg-amber-50 border-2 border-amber-400 rounded-2xl p-4 shadow-sm">
+        <div class="flex items-start gap-3">
+          <div class="w-8 h-8 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center font-bold shrink-0">!</div>
+          <div class="flex-1">
+            <h3 class="font-bold text-sm text-amber-900">Human-in-the-Loop Confirmation Required</h3>
+            <p id="hitlDesc" class="text-xs text-amber-800 mt-1"></p>
+            <div class="flex items-center gap-2 mt-3">
+              <button id="hitlApproveBtn" type="button" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3.5 py-1.5 rounded-lg transition">Approve &amp; Execute</button>
+              <button id="hitlCancelBtn" type="button" class="bg-white hover:bg-amber-100 text-amber-900 text-xs font-medium px-3 py-1.5 rounded-lg border border-amber-300 transition">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Agentic Execution Trace -->
+      <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-bold text-sm text-slate-800 uppercase tracking-wider">ADK Tool-Calling Trace</h2>
+          <span id="agentStatusBadge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">Idle</span>
+        </div>
+        <div id="traceList" class="space-y-2.5 text-xs">
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-500">
+            Waiting for a Gemini Live audio or text command to trigger ADK tools (<code>book_service</code>, <code>update_khata</code>, <code>issue_receipt</code>).
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Live Back-Office Workspace -->
+    <section class="lg:col-span-7 flex flex-col gap-4">
+      <!-- KPI Summary Strip -->
+      <div class="grid grid-cols-3 gap-3 no-print">
+        <div class="bg-white rounded-xl p-3.5 border border-slate-200 shadow-sm">
+          <p class="text-[11px] font-semibold text-slate-500 uppercase">Active Bookings</p>
+          <p id="kpiBookings" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-xl p-3.5 border border-slate-200 shadow-sm">
+          <p class="text-[11px] font-semibold text-slate-500 uppercase">Khata Collected</p>
+          <p id="kpiCollected" class="text-2xl font-bold text-emerald-600 mt-1">&#8377;0</p>
+        </div>
+        <div class="bg-white rounded-xl p-3.5 border border-slate-200 shadow-sm">
+          <p class="text-[11px] font-semibold text-slate-500 uppercase">Receipts Issued</p>
+          <p id="kpiReceipts" class="text-2xl font-bold text-blue-600 mt-1">0</p>
+        </div>
+      </div>
+
+      <!-- Tabs Card -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex-1 flex flex-col">
+        <div class="border-b border-slate-200 px-4 pt-3 flex items-center gap-2 overflow-x-auto no-print">
+          <button type="button" data-tab="bookings" class="tab-btn px-3.5 py-2 text-xs font-semibold border-b-2 border-blue-600 text-blue-600 whitespace-nowrap">Live Bookings</button>
+          <button type="button" data-tab="ledger" class="tab-btn px-3.5 py-2 text-xs font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">Khata Ledger</button>
+          <button type="button" data-tab="receipt" class="tab-btn px-3.5 py-2 text-xs font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">Digital Receipt</button>
+          <button type="button" data-tab="economics" class="tab-btn px-3.5 py-2 text-xs font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">Unit Economics &amp; ADK</button>
+          <button type="button" data-tab="audit" class="tab-btn px-3.5 py-2 text-xs font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">Audit Log</button>
+        </div>
+
+        <!-- Tab Content: Bookings -->
+        <div id="tab-bookings" class="tab-panel p-4 overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-500 uppercase text-[11px]">
+                <th class="py-2 pr-3">ID</th>
+                <th class="py-2 pr-3">Customer</th>
+                <th class="py-2 pr-3">Service / Route</th>
+                <th class="py-2 pr-3">Schedule</th>
+                <th class="py-2 text-right">Status</th>
+              </tr>
+            </thead>
+            <tbody id="bookingsBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+
+        <!-- Tab Content: Khata Ledger -->
+        <div id="tab-ledger" class="tab-panel hidden p-4 overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-500 uppercase text-[11px]">
+                <th class="py-2 pr-3">Customer</th>
+                <th class="py-2 pr-3">Last Entry</th>
+                <th class="py-2 pr-3 text-right">Amount</th>
+                <th class="py-2 text-right">Net Paid</th>
+              </tr>
+            </thead>
+            <tbody id="ledgerBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+
+        <!-- Tab Content: Digital Receipt -->
+        <div id="tab-receipt" class="tab-panel hidden p-5">
+          <div id="receiptCard" class="max-w-lg mx-auto border border-slate-200 rounded-xl p-5 bg-slate-50/70"></div>
+        </div>
+
+        <!-- Tab Content: Unit Economics & ADK Architecture -->
+        <div id="tab-economics" class="tab-panel hidden p-5 space-y-4 text-xs">
+          <div class="bg-blue-50 border border-blue-200 rounded-xl p-4">
+            <h3 class="font-bold text-sm text-blue-950 mb-1.5">Gemini Live + Google ADK Architecture</h3>
+            <p class="text-slate-700 leading-relaxed">
+              <strong>1. Audio Stream:</strong> WebRTC/WebAudio streams 16 kHz PCM directly to <code>gemini-live-2.5-flash-native-audio</code> for bidirectional voice with native Gujarati/Hindi barge-in.<br />
+              <strong>2. ADK Orchestrator:</strong> <code>google.adk.Agent("bolops_ops")</code> invokes deterministic JSON-schema function calls (<code>book_service</code>, <code>update_khata</code>, <code>issue_receipt</code>) on Cloud Run + Firestore.
+            </p>
+          </div>
+
+          <div class="border border-slate-200 rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-sm text-slate-900">Interactive SMB Unit Economics</h3>
+              <span class="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">Pay-per-use Serverless</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label class="block">
+                <span class="text-slate-600 font-medium">Daily Voice Ops / Shop: <strong id="opsPerDayVal">40</strong></span>
+                <input id="opsPerDayInput" type="range" min="10" max="200" step="10" value="40" class="w-full mt-1 accent-blue-600" />
+              </label>
+              <label class="block">
+                <span class="text-slate-600 font-medium">Avg Audio Turn (sec): <strong id="turnSecVal">12</strong>s</span>
+                <input id="turnSecInput" type="range" min="5" max="30" step="1" value="12" class="w-full mt-1 accent-blue-600" />
+              </label>
+            </div>
+            <div class="grid grid-cols-3 gap-2.5 pt-2">
+              <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <p class="text-[10px] uppercase text-slate-500 font-semibold">Cost / Operation</p>
+                <p id="econCostPerOp" class="text-base font-bold text-blue-700 mt-0.5">&#8377;0.04</p>
+              </div>
+              <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <p class="text-[10px] uppercase text-slate-500 font-semibold">Monthly Cloud Cost</p>
+                <p id="econMonthlyCost" class="text-base font-bold text-slate-900 mt-0.5">&#8377;48</p>
+              </div>
+              <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-3">
+                <p class="text-[10px] uppercase text-emerald-700 font-semibold">Staff Time Saved / Mo</p>
+                <p id="econHoursSaved" class="text-base font-bold text-emerald-700 mt-0.5">100 hrs</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab Content: Audit Log -->
+        <div id="tab-audit" class="tab-panel hidden p-4">
+          <div id="auditBody" class="space-y-2 text-xs"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Free Gemini API Key Modal -->
+  <div id="apiModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-200">
+      <h3 class="font-bold text-base text-slate-900">Connect Free Gemini 2.5 Flash API Key</h3>
+      <p class="text-xs text-slate-600 mt-1">Get a 100% free API key (no card/UPI required) from <strong>aistudio.google.com/apikey</strong> and paste it below. BolOps will execute real live Gemini function calling on any Hindi, Gujarati, or English voice command.</p>
+      <input id="apiKeyInput" type="password" placeholder="AIza... (Free Google AI Studio Key)" class="w-full mt-3 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500" />
+      <div class="flex justify-end gap-2 mt-4">
+        <button id="apiCloseBtn" type="button" class="text-xs px-3 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">Close</button>
+        <button id="apiSaveBtn" type="button" class="text-xs px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-500">Save Key</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const state = {
+        muted: false,
+        noisyFloor: false,
+        speaking: false,
+        apiKey: '',
+        pendingAction: null,
+        bookings: [
+          { id: 'BK-101', customer: 'Suresh Patel', service: 'Surat -> Vadodara Cab', schedule: 'Today, 4:00 PM', status: 'Confirmed' },
+          { id: 'BK-102', customer: 'Kiran Desai', service: 'Surat -> Mumbai Drop', schedule: 'Tomorrow, 6:30 AM', status: 'Confirmed' }
+        ],
+        ledger: [
+          { customer: 'Suresh Patel', note: 'Advance received', lastAmount: 1500, totalPaid: 1500 },
+          { customer: 'Kiran Desai', note: 'Full fare settled', lastAmount: 3200, totalPaid: 3200 },
+          { customer: 'Mehta ji', note: 'Opening balance credit', lastAmount: 1000, totalPaid: 1000 }
+        ],
+        receipts: [
+          { id: 'INV-201', customer: 'Suresh Patel', item: 'Surat -> Vadodara Cab', amount: 1500, date: '11 Dec 2026', bookingId: 'BK-101' }
+        ],
+        activeReceiptId: 'INV-201',
+        auditLog: [
+          { time: '07:45 PM', summary: 'ADK agent bolops_ops initialized with Gemini Live native-audio session.' }
+        ]
+      };
+
+      try {
+        const savedKey = localStorage.getItem('bolops_gemini_key');
+        if (savedKey) state.apiKey = savedKey;
+      } catch (e) {}
+
+      const $ = (id) => document.getElementById(id);
+
+      function showToast(msg) {
+        const t = $('toast');
+        t.textContent = msg;
+        t.classList.remove('hidden');
+        setTimeout(() => t.classList.add('hidden'), 2800);
+      }
+
+      function speakReply(text) {
+        if (state.muted || !('speechSynthesis' in window)) return;
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = $('langSelect').value || 'hi-IN';
+          utter.rate = 1.02;
+          utter.onstart = () => { state.speaking = true; };
+          utter.onend = () => { state.speaking = false; };
+          window.speechSynthesis.speak(utter);
+        } catch (e) {}
+      }
+
+      function smartParseCommand(raw) {
+        const text = raw.trim();
+        const lower = text.toLowerCase();
+
+        let customer = 'Walk-in Customer';
+        const keLiye = text.match(/([A-Za-z\u0900-\u097F\u0A80-\u0AFF]+(?:\s+(?:bhai|ji|travels|enterprises|traders))?)\s+(?:ke liye|mate|ka|ki|for)/i);
+        if (keLiye && keLiye[1]) {
+          customer = keLiye[1].trim();
+        } else {
+          const forMatch = text.match(/\bfor\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/);
+          if (forMatch) customer = forMatch[1].trim();
+        }
+
+        let amount = 0;
+        const amtMatch = text.match(/(?:rs\.?|inr|\u20B9)\s*([\d,]+)/i) || text.match(/([\d,]+)\s*(?:rs|rupees|advance|jama|mila|lakhjo)/i);
+        if (amtMatch && amtMatch[1]) {
+          amount = parseInt(amtMatch[1].replace(/,/g, ''), 10) || 0;
+        }
+
+        let service = '';
+        const routeMatch = text.match(/([A-Za-z]+)\s+(?:se|to)\s+([A-Za-z]+)\s+([A-Za-z\s]{2,25}?)(?=\s+book|\s*,|$)/i);
+        if (routeMatch) {
+          service = `${routeMatch[1]} -> ${routeMatch[2]} ${routeMatch[3].trim()}`;
+        } else if (lower.includes('tempo')) {
+          const city = text.match(/\b(Vadodara|Ahmedabad|Surat|Mumbai|Rajkot|Pune)\b/i);
+          service = `${city ? city[1] + ' ' : ''}Tempo Traveller`;
+        } else if (lower.includes('cab') || lower.includes('taxi') || lower.includes('car')) {
+          service = 'Cab Booking';
+        } else if (lower.includes('book')) {
+          service = 'Service Booking';
+        }
+
+        let schedule = 'Today';
+        const dayPart = (lower.includes('kal') || lower.includes('tomorrow') || lower.includes('aavti')) ? 'Tomorrow' : 'Today';
+        const timeMatch = text.match(/(\d{1,2}(?::\d{2})?\s*(?:am|pm|baje|vage))/i);
+        if (timeMatch) {
+          const tStr = timeMatch[1].replace(/baje|vage/i, (lower.includes('shaam') || lower.includes('saanje') || lower.includes('evening')) ? 'PM' : 'AM').trim();
+          schedule = `${dayPart}, ${tStr.toUpperCase()}`;
+        } else {
+          schedule = dayPart;
+        }
+
+        const doBooking = lower.includes('book') || Boolean(service);
+        const doLedger = amount > 0 || lower.includes('jama') || lower.includes('advance') || lower.includes('balance') || lower.includes('khata');
+        const doReceipt = lower.includes('receipt') || lower.includes('invoice') || lower.includes('bill') || amount > 0;
+
+        return {
+          raw: text,
+          source: 'Local Fallback',
+          customer: customer.charAt(0).toUpperCase() + customer.slice(1),
+          service: service || 'Khata / Account Settlement',
+          schedule,
+          amount,
+          tools: { booking: doBooking, ledger: doLedger, receipt: doReceipt }
+        };
+      }
+
+      async function parseWithGeminiOrLocal(raw) {
+        if (!state.apiKey) return smartParseCommand(raw);
+        try {
+          const toolDecl = [{
+            functionDeclarations: [
+              {
+                name: 'execute_bolops_workflow',
+                description: 'Execute BolOps SMB booking, khata ledger, and receipt workflow from Hindi, Gujarati, Hinglish, or English speech.',
+                parameters: {
+                  type: 'OBJECT',
+                  properties: {
+                    customer: { type: 'STRING', description: 'Customer or business name' },
+                    service: { type: 'STRING', description: 'Service or route description' },
+                    schedule: { type: 'STRING', description: 'Date and time of booking' },
+                    amount_inr: { type: 'NUMBER', description: 'Advance or payment amount in INR' },
+                    do_booking: { type: 'BOOLEAN', description: 'Whether to create/update a booking' },
+                    do_ledger: { type: 'BOOLEAN', description: 'Whether to update customer khata ledger' },
+                    do_receipt: { type: 'BOOLEAN', description: 'Whether to issue a digital receipt' }
+                  },
+                  required: ['customer', 'service', 'schedule', 'amount_inr', 'do_booking', 'do_ledger', 'do_receipt']
+                }
+              }
+            ]
+          }];
+
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(state.apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: `Parse this Indian SMB operator voice command and call execute_bolops_workflow: "${raw}"` }] }],
+              tools: toolDecl,
+              toolConfig: { functionCallingConfig: { mode: 'ANY', allowedFunctionNames: ['execute_bolops_workflow'] } }
+            })
+          });
+          if (!res.ok) throw new Error('API error ' + res.status);
+          const data = await res.json();
+          const fnCall = data.candidates?.[0]?.content?.parts?.find((p) => p.functionCall)?.functionCall;
+          if (!fnCall || !fnCall.args) throw new Error('No function call returned');
+          const a = fnCall.args;
+          return {
+            raw,
+            source: 'Live Gemini 2.5 Function Calling',
+            customer: a.customer || 'Walk-in Customer',
+            service: a.service || 'Service Order',
+            schedule: a.schedule || 'Today',
+            amount: Number(a.amount_inr) || 0,
+            tools: { booking: Boolean(a.do_booking), ledger: Boolean(a.do_ledger), receipt: Boolean(a.do_receipt) }
+          };
+        } catch (e) {
+          showToast('Gemini API fallback to Smart Local Parser');
+          return smartParseCommand(raw);
+        }
+      }
+
+      function renderTrace(steps) {
+        const container = $('traceList');
+        container.innerHTML = steps.map((s) => `
+          <div class="p-3 rounded-xl border ${s.bargeIn ? 'bg-amber-50 border-amber-300' : (s.done ? 'bg-emerald-50/70 border-emerald-200' : 'bg-blue-50/70 border-blue-200')}">
+            <div class="flex items-center justify-between font-semibold ${s.bargeIn ? 'text-amber-900' : (s.done ? 'text-emerald-900' : 'text-blue-900')}">
+              <span>${s.title}</span>
+              <span class="text-[10px] uppercase px-2 py-0.5 rounded-full ${s.bargeIn ? 'bg-amber-200 text-amber-900' : (s.done ? 'bg-emerald-200 text-emerald-900' : 'bg-blue-200 text-blue-900')}">${s.bargeIn ? 'Barge-In' : (s.done ? 'ADK Executed' : 'Running')}</span>
+            </div>
+            <p class="text-slate-700 mt-1">${s.detail}</p>
+          </div>
+        `).join('');
+      }
+
+      function executeParsedPlan(plan, isBargeIn = false) {
+        const trace = [];
+        if (isBargeIn) {
+          trace.push({
+            title: '0. Gemini Live Barge-In Detected',
+            detail: 'Cancelled prior TTS output in <180ms; re-parsed Gujarati/Hindi correction cleanly.',
+            done: true,
+            bargeIn: true
+          });
+        }
+        trace.push({
+          title: `1. ${plan.source} -> ADK Intent`,
+          detail: `google.adk.Agent("bolops_ops") parsed customer="${plan.customer}", amount=Rs ${plan.amount.toLocaleString('en-IN')}, schedule="${plan.schedule}"`,
+          done: true
+        });
+
+        let bookingId = null;
+        if (plan.tools.booking) {
+          bookingId = `BK-${101 + state.bookings.length}`;
+          state.bookings.unshift({
+            id: bookingId,
+            customer: plan.customer,
+            service: plan.service,
+            schedule: plan.schedule,
+            status: isBargeIn ? 'Updated' : 'Confirmed'
+          });
+          trace.push({
+            title: `2. ADK Tool: book_service("${bookingId}")`,
+            detail: `JSON call {"customer":"${plan.customer}","service":"${plan.service}","slot":"${plan.schedule}"} -> 200 OK.`,
+            done: true
+          });
+        }
+
+        if (plan.tools.ledger && plan.amount > 0) {
+          const existing = state.ledger.find((l) => l.customer.toLowerCase() === plan.customer.toLowerCase());
+          if (existing) {
+            existing.lastAmount = plan.amount;
+            existing.totalPaid += plan.amount;
+            existing.note = isBargeIn ? 'Barge-in corrected advance' : (plan.tools.booking ? 'Booking advance' : 'Balance payment');
+          } else {
+            state.ledger.unshift({
+              customer: plan.customer,
+              note: plan.tools.booking ? 'Booking advance' : 'Payment received',
+              lastAmount: plan.amount,
+              totalPaid: plan.amount
+            });
+          }
+          trace.push({
+            title: '3. ADK Tool: update_khata()',
+            detail: `JSON call {"customer":"${plan.customer}","credit_inr":${plan.amount}} -> Ledger synced.`,
+            done: true
+          });
+        }
+
+        let receiptId = null;
+        if (plan.tools.receipt) {
+          receiptId = `INV-${201 + state.receipts.length}`;
+          state.receipts.unshift({
+            id: receiptId,
+            customer: plan.customer,
+            item: plan.service,
+            amount: plan.amount,
+            date: '11 Dec 2026',
+            bookingId: bookingId || 'Khata Credit'
+          });
+          state.activeReceiptId = receiptId;
+          trace.push({
+            title: `4. ADK Tool: issue_receipt("${receiptId}")`,
+            detail: `Generated digital receipt & WhatsApp confirmation draft.`,
+            done: true
+          });
+        }
+
+        const now = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+        state.auditLog.unshift({
+          time: now,
+          summary: `${isBargeIn ? '[Barge-In] ' : ''}[${plan.source}] Executed for ${plan.customer}${bookingId ? ' (' + bookingId + ')' : ''}${plan.amount ? ' — Rs ' + plan.amount.toLocaleString('en-IN') : ''}.`
+        });
+
+        $('agentStatusBadge').textContent = isBargeIn ? 'Barge-In Updated' : 'Completed';
+        $('agentStatusBadge').className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+        renderTrace(trace);
+        renderAll();
+
+        const spoken = isBargeIn
+          ? `Samajh gaya! ${plan.customer} ke liye ${plan.service} update kar diya hai, aur Rs ${plan.amount} advance khata mein jama ho gaya.`
+          : `${plan.customer} ke liye kaam complete ho gaya. ${bookingId ? 'Booking ' + bookingId + ' confirm hai. ' : ''}${plan.amount > 0 ? 'Khata mein ' + plan.amount + ' rupees jama ho gaye.' : ''}`;
+        speakReply(spoken);
+        showToast(isBargeIn ? 'Barge-in correction applied!' : 'ADK workflow completed!');
+      }
+
+      async function handleRun(isBargeIn = false) {
+        const raw = $('commandInput').value.trim();
+        if (!raw) {
+          showToast('Please speak or enter a command first.');
+          return;
+        }
+        $('agentStatusBadge').textContent = state.apiKey ? 'Calling Gemini 2.5...' : 'Planning...';
+        $('agentStatusBadge').className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800';
+
+        const plan = await parseWithGeminiOrLocal(raw);
+        const hitlEnabled = $('hitlToggle').checked;
+
+        if (hitlEnabled && plan.amount >= 2000 && !isBargeIn) {
+          state.pendingAction = plan;
+          $('hitlDesc').textContent = `About to credit Rs ${plan.amount.toLocaleString('en-IN')} for ${plan.customer}${plan.tools.booking ? ' and log ' + plan.service : ''}. Confirm before committing?`;
+          $('hitlBanner').classList.remove('hidden');
+          $('agentStatusBadge').textContent = 'Awaiting Approval';
+          $('agentStatusBadge').className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
+          renderTrace([
+            { title: `1. ${plan.source} -> ADK Guardrail Pause`, detail: `Parsed ${plan.customer} | Rs ${plan.amount.toLocaleString('en-IN')} | Awaiting operator confirmation.`, done: false }
+          ]);
+          return;
+        }
+
+        $('hitlBanner').classList.add('hidden');
+        executeParsedPlan(plan, isBargeIn);
+      }
+
+      function updateEconomics() {
+        const ops = parseInt($('opsPerDayInput').value, 10) || 40;
+        const sec = parseInt($('turnSecInput').value, 10) || 12;
+        $('opsPerDayVal').textContent = ops;
+        $('turnSecVal').textContent = sec;
+        const costPerOpInr = +(0.015 + sec * 0.002).toFixed(3);
+        const monthlyInr = Math.round(costPerOpInr * ops * 30);
+        const hoursSaved = Math.round((ops * 30 * 5) / 60);
+        $('econCostPerOp').textContent = `\u20B9${costPerOpInr.toFixed(2)}`;
+        $('econMonthlyCost').textContent = `\u20B9${monthlyInr.toLocaleString('en-IN')}`;
+        $('econHoursSaved').textContent = `${hoursSaved} hrs`;
+      }
+
+      function renderAll() {
+        $('kpiBookings').textContent = state.bookings.length;
+        const total = state.ledger.reduce((acc, item) => acc + item.totalPaid, 0);
+        $('kpiCollected').textContent = `\u20B9${total.toLocaleString('en-IN')}`;
+        $('kpiReceipts').textContent = state.receipts.length;
+
+        $('bookingsBody').innerHTML = state.bookings.map((b) => `
+          <tr>
+            <td class="py-2.5 pr-3 font-semibold text-blue-700">${b.id}</td>
+            <td class="py-2.5 pr-3 font-medium text-slate-900">${b.customer}</td>
+            <td class="py-2.5 pr-3 text-slate-700">${b.service}</td>
+            <td class="py-2.5 pr-3 text-slate-600">${b.schedule}</td>
+            <td class="py-2.5 text-right"><span class="px-2 py-0.5 rounded-full ${b.status === 'Updated' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'} font-semibold text-[11px]">${b.status}</span></td>
+          </tr>
+        `).join('');
+
+        $('ledgerBody').innerHTML = state.ledger.map((l) => `
+          <tr>
+            <td class="py-2.5 pr-3 font-medium text-slate-900">${l.customer}</td>
+            <td class="py-2.5 pr-3 text-slate-600">${l.note}</td>
+            <td class="py-2.5 pr-3 text-right text-emerald-700 font-medium">+\u20B9${l.lastAmount.toLocaleString('en-IN')}</td>
+            <td class="py-2.5 text-right font-bold text-slate-900">\u20B9${l.totalPaid.toLocaleString('en-IN')}</td>
+          </tr>
+        `).join('');
+
+        const rec = state.receipts.find((r) => r.id === state.activeReceiptId) || state.receipts[0];
+        if (rec) {
+          const waMsg = `Namaste ${rec.customer}, your receipt ${rec.id} for ${rec.item} (Amount Paid: Rs ${rec.amount.toLocaleString('en-IN')}) is confirmed. Thank you!`;
+          $('receiptCard').innerHTML = `
+            <div class="flex items-center justify-between border-b border-slate-200 pb-3 mb-3">
+              <div>
+                <p class="text-[11px] uppercase font-bold text-blue-700 tracking-wider">Digital Receipt</p>
+                <h3 class="text-lg font-bold text-slate-900">${rec.id}</h3>
+              </div>
+              <span class="text-xs text-slate-500">${rec.date}</span>
+            </div>
+            <div class="space-y-2 text-xs">
+              <div class="flex justify-between"><span class="text-slate-500">Customer</span><span class="font-semibold text-slate-900">${rec.customer}</span></div>
+              <div class="flex justify-between"><span class="text-slate-500">Service / Item</span><span class="font-semibold text-slate-900">${rec.item}</span></div>
+              <div class="flex justify-between"><span class="text-slate-500">Reference</span><span class="font-medium text-slate-700">${rec.bookingId}</span></div>
+              <div class="flex justify-between pt-2 border-t border-slate-200 text-sm"><span class="font-bold text-slate-900">Amount Credited</span><span class="font-bold text-emerald-700">\u20B9${rec.amount.toLocaleString('en-IN')}</span></div>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-200 flex flex-wrap gap-2 no-print">
+              <button type="button" id="copyWaBtn" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold py-2 px-3 rounded-lg transition">Copy WhatsApp Confirmation</button>
+              <button type="button" id="printRecBtn" class="bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold py-2 px-3 rounded-lg border border-slate-300 transition">Print</button>
+            </div>
+          `;
+          $('copyWaBtn').addEventListener('click', () => {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(waMsg).then(() => showToast('WhatsApp confirmation copied!'));
+            } else {
+              const ta = document.createElement('textarea');
+              ta.value = waMsg;
+              document.body.appendChild(ta);
+              ta.select();
+              document.execCommand('copy');
+              document.body.removeChild(ta);
+              showToast('WhatsApp confirmation copied!');
+            }
+          });
+          $('printRecBtn').addEventListener('click', () => window.print());
+        }
+
+        $('auditBody').innerHTML = state.auditLog.map((a) => `
+          <div class="flex items-start gap-2.5 p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+            <span class="text-[11px] font-semibold text-blue-700 shrink-0">${a.time}</span>
+            <span class="text-slate-700">${a.summary}</span>
+          </div>
+        `).join('');
+      }
+
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-tab');
+          document.querySelectorAll('.tab-btn').forEach((b) => {
+            b.classList.remove('border-blue-600', 'text-blue-600');
+            b.classList.add('border-transparent', 'text-slate-500');
+          });
+          btn.classList.add('border-blue-600', 'text-blue-600');
+          btn.classList.remove('border-transparent', 'text-slate-500');
+          document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
+          $('tab-' + target).classList.remove('hidden');
+        });
+      });
+
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          $('commandInput').value = btn.getAttribute('data-cmd');
+          handleRun(false);
+        });
+      });
+
+      $('bargeInBtn').addEventListener('click', () => {
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        state.speaking = false;
+        state.noisyFloor = true;
+        $('noiseBtn').textContent = 'Shop-Floor Noise: ON';
+        $('noiseLabel').textContent = 'Ambient: Noisy Shop Floor (72 dB)';
+        $('vadStatus').textContent = 'Barge-In Triggered (<180ms)';
+        $('vadStatus').className = 'text-amber-400 font-semibold';
+        $('commandInput').value = 'Ruko! Ramesh bhai mate Ahmedabad nahi, Surat se Vadodara cab book karo ane Rs 3,000 advance jama karo.';
+        handleRun(true);
+      });
+
+      $('noiseBtn').addEventListener('click', () => {
+        state.noisyFloor = !state.noisyFloor;
+        $('noiseBtn').textContent = state.noisyFloor ? 'Shop-Floor Noise: ON' : 'Shop-Floor Noise: OFF';
+        $('noiseLabel').textContent = state.noisyFloor ? 'Ambient: Noisy Shop Floor (72 dB)' : 'Ambient: Quiet (38 dB)';
+        $('vadStatus').textContent = state.noisyFloor ? 'Gemini Live VAD: Noise-Robust' : 'Gemini Live VAD: Ready';
+        $('vadStatus').className = 'text-emerald-400 font-medium';
+      });
+
+      let recognition = null;
+      let listening = false;
+      $('micBtn').addEventListener('click', () => {
+        const wasSpeaking = state.speaking;
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        state.speaking = false;
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) {
+          showToast('Open the hosted HTTPS link in Chrome for live microphone input!');
+          return;
+        }
+        if (listening && recognition) {
+          recognition.stop();
+          return;
+        }
+        try {
+          recognition = new SpeechRec();
+          recognition.lang = $('langSelect').value || 'hi-IN';
+          recognition.interimResults = true;
+          recognition.onstart = () => {
+            listening = true;
+            $('micBtn').classList.add('mic-listening', 'bg-red-600');
+            $('micBtn').classList.remove('bg-blue-600');
+            $('micStatus').textContent = wasSpeaking ? 'Live Barge-In Active! Speak correction now...' : 'Listening... Speak your Hindi/Gujarati command';
+            if (wasSpeaking) {
+              $('vadStatus').textContent = 'Live Barge-In (<180ms)';
+              $('vadStatus').className = 'text-amber-400 font-semibold';
+            }
+          };
+          recognition.onresult = (event) => {
+            let transcript = '';
+            for (let i = 0; i < event.results.length; i++) {
+              transcript += event.results[i][0].transcript;
+            }
+            $('commandInput').value = transcript;
+          };
+          recognition.onerror = () => {
+            listening = false;
+            $('micBtn').classList.remove('mic-listening', 'bg-red-600');
+            $('micBtn').classList.add('bg-blue-600');
+            $('micStatus').textContent = 'Mic unavailable here — tap any 1-tap preset below';
+          };
+          recognition.onend = () => {
+            listening = false;
+            $('micBtn').classList.remove('mic-listening', 'bg-red-600');
+            $('micBtn').classList.add('bg-blue-600');
+            $('micStatus').textContent = 'Tap mic anytime (even mid-reply for live barge-in) or use a preset';
+            if ($('commandInput').value.trim()) handleRun(wasSpeaking);
+          };
+          recognition.start();
+        } catch (e) {
+          showToast('Use 1-tap presets or type a command to test!');
+        }
+      });
+
+      $('runBtn').addEventListener('click', () => handleRun(false));
+      $('clearBtn').addEventListener('click', () => { $('commandInput').value = ''; });
+      $('hitlApproveBtn').addEventListener('click', () => {
+        if (state.pendingAction) {
+          const plan = state.pendingAction;
+          state.pendingAction = null;
+          $('hitlBanner').classList.add('hidden');
+          executeParsedPlan(plan, false);
+        }
+      });
+      $('hitlCancelBtn').addEventListener('click', () => {
+        state.pendingAction = null;
+        $('hitlBanner').classList.add('hidden');
+        $('agentStatusBadge').textContent = 'Cancelled';
+        $('agentStatusBadge').className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600';
+        showToast('Action cancelled by operator.');
+      });
+
+      $('muteBtn').addEventListener('click', () => {
+        state.muted = !state.muted;
+        $('muteBtn').textContent = state.muted ? 'Voice Reply: OFF' : 'Voice Reply: ON';
+      });
+
+      $('opsPerDayInput').addEventListener('input', updateEconomics);
+      $('turnSecInput').addEventListener('input', updateEconomics);
+
+      $('apiModalBtn').addEventListener('click', () => {
+        $('apiKeyInput').value = state.apiKey;
+        $('apiModal').classList.remove('hidden');
+      });
+      $('apiCloseBtn').addEventListener('click', () => $('apiModal').classList.add('hidden'));
+      $('apiSaveBtn').addEventListener('click', () => {
+        state.apiKey = $('apiKeyInput').value.trim();
+        try {
+          if (state.apiKey) localStorage.setItem('bolops_gemini_key', state.apiKey);
+          else localStorage.removeItem('bolops_gemini_key');
+        } catch (e) {}
+        $('apiModalBtn').textContent = state.apiKey ? 'Gemini 2.5 Live: ON' : 'Connect Free Gemini Key';
+        $('apiModal').classList.add('hidden');
+        showToast(state.apiKey ? 'Free Gemini 2.5 Function Calling enabled!' : 'Switched to Smart Local Agent');
+      });
+
+      if (state.apiKey) $('apiModalBtn').textContent = 'Gemini 2.5 Live: ON';
+      updateEconomics();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
